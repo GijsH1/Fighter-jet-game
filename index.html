@@ -1067,7 +1067,6 @@ class Game {
     this.mouseDY = 0;
     this.bankTarget = 0;
     this.camQuat.copy(p.group.quaternion);
-    this.camSnap = true;
     this.mouseFire = false;
     p.speed = 350; p.throttle = 0.5; p.health = 100;
     p.missiles = 6; p.missileRegen = 0; p.gunCd = 0;
@@ -1213,12 +1212,12 @@ class Game {
     accel.addScaledVector(upVec, GRAVITY * clamp(speed / 300, 0, 1));
     vel.addScaledVector(accel, dt);
 
-    // Lift: de snelheidsvector richt zich naar de neus (sterker bij hogere snelheid)
+    // Lift: de snelheidsvector richt zich snel op de neus — Tiny Skies-stijl vlieg je exact waar je kijkt
     speed = vel.length();
     if (speed > 1) {
       const velDir = _vD.copy(vel).normalize();
       _q.setFromUnitVectors(velDir, fwd);
-      _qi.identity().slerp(_q, Math.min(1, clamp(speed / 300, 0.1, 1.2) * 4 * dt));
+      _qi.identity().slerp(_q, Math.min(1, clamp(speed / 300, 0.15, 1.2) * 9 * dt));
       velDir.applyQuaternion(_qi).normalize();
       vel.copy(velDir).multiplyScalar(speed);
     }
@@ -1383,21 +1382,16 @@ class Game {
   updateCamera(dt) {
     const p = this.player;
     const q = p.group.quaternion;
-    // Camera-orientatie volgt de jet via strakke gedempte slerp: nooit omslaan, minimaal achterblijven
-    this.camQuat.slerp(q, 1 - Math.exp(-dt * 14));
-    const desired = _vA.set(0, 30, -130).applyQuaternion(this.camQuat).add(p.group.position);
-    if (this.camSnap) {
-      this.camera.position.copy(desired);
-      this.camSnap = false;
-    } else {
-      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 14));
-    }
+    // Tiny Skies-stijl: de camera zit star achter de jet — 1-op-1 meedraaien (ook rollen),
+    // nul naijlen, geen lerp die kan doorschieten of omslaan
+    this.camQuat.copy(q);
+    this.camera.position.copy(_vA.set(0, 30, -130).applyQuaternion(this.camQuat).add(p.group.position));
     if (this.shake > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 22;
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 22;
       this.shake = Math.max(0, this.shake - dt * 1.6);
     }
-    // Up-vector meenemen uit de camera-orientatie: geen flip bij steile klim/duik of loop
+    // Up-vector uit de camera-orientatie: geen flip bij steile klim/duik of loop
     this.camera.up.set(0, 1, 0).applyQuaternion(this.camQuat);
     const look = _vB.set(0, 0, 1).applyQuaternion(this.camQuat).multiplyScalar(400).add(p.group.position);
     this.camera.lookAt(look);
