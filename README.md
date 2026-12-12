@@ -22,7 +22,7 @@ python -m http.server 8000
 
 | Toets | Actie |
 |---|---|
-| Muis | Draaien door de muis te bewegen — de cursor blijft midden (Tiny Skies-stijl); klik om te vergrendelen |
+| Muis | Draaien door de muis te bewegen — de cursor blijft midden (Tiny Skies-stijl); klik om te vergrendelen. Invoer wordt begrensd op realistische bochtsnelheden |
 | Linkermuisknop / Spatie | Bordenkanon |
 | Rechtermuisknop / F | Raket (na LOCK-ON) |
 | ↑ / ↓ | Pitch (klimmen / duiken) |
@@ -37,8 +37,11 @@ python -m http.server 8000
 - **Ringen**: vlieg door de gouden ring voor +150 punten en +10 rompreparatie.
 - **Dogfights**: vijandelijke jets achtervolgen je en vuren terug; houd ze in het
   vizier tot de LOCK-ON verschijnt en schiet een raket af, of pak ze met het kanon.
-- **Terrein**: bergen, zee en wolken — vlieg te laag en je stort neer. Boven de
-  6000 m is het plafond.
+- **Terrein**: gegroefde bergketens tot ~2700 m, bossen, stranden, zee en wolken —
+  vlieg te laag en je stort neer. Boven de 6000 m is het plafond.
+- **Hoogtemeter**: hoogteband rechts in beeld plus uitlezing van snelheid,
+  hoogte boven zeeniveau, hoogte boven de grond (rood onder 250 m — te laag!) en
+  verticale snelheid.
 - **Escalatie**: hoe langer je vliegt, hoe meer vijanden er spawnen.
 
 ## Physics
@@ -50,12 +53,16 @@ python -m http.server 8000
   vlieg je strak waar je heen kijkt, bij lage snelheid zakt en "mush" de jet.
 - **Stall**: onder ~170 km/u neemt de roeirecht af en valt de neus naar de
   valrichting, met STALL-waarschuwing.
-- **Relatieve mussturing**: muisbeweging = draaiing, de cursor blijft altijd midden;
-  stop je met bewegen dan stopt de bocht. De jet rollt automatisch mee in de bocht
+- **Relatieve muisbesturing**: muisbeweging = draaiing, de cursor blijft altijd midden;
+  stop je met bewegen dan stopt de bocht. Invoer wordt gebufferd en met een maximaal
+  toerental afgehandeld (~26°/s gieren, ~46°/s pitch), zodat bochten realistisch
+  aanvoelen in plaats van ogenblikkelijk. De jet rollt automatisch mee in de bocht
   en recht zichzelf uit (max. ~66° bank) — geen doveralslag.
 
 ## Techniek
 
 - Pure Three.js (r160 via ES-module import map), alles proceduraal gegenereerd:
-  terrein via een deterministische hoogtefunctie, vliegtuigen uit primitieven,
-  geluid via WebAudio-synthese. Geen assets, geen dependencies verder dan three.
+  terrein via een deterministische hoogtefunctie, de spelersjet als F-22 Raptor
+  (extruded 3D-model met twin nozzles en gloed), vijanden uit primitieven,
+  1400 geïnstantieerde bomen, geluid via WebAudio-synthese. Geen assets, geen
+  dependencies verder dan three.
