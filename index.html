@@ -250,7 +250,13 @@ const _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vC = new THREE.Vect
       _vF = new THREE.Vector3(), _vG = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const _m4 = new THREE.Matrix4();
+const _euler = new THREE.Euler();
 const clamp = THREE.MathUtils.clamp;
+const wrapAngle = (a) => {
+  a = (a + Math.PI) % (2 * Math.PI);
+  if (a < 0) a += 2 * Math.PI;
+  return a - Math.PI;
+};
 
 /* ================================================================
    Terrein: deterministische hoogtefunctie (bergketens + zee)
@@ -964,6 +970,8 @@ class Game {
     this.mouseDY = 0;
     this.bankTarget = 0;
     this.camQuat = new THREE.Quaternion();
+    this.camYaw = 0;
+    this.camPitch = 0;
     this.mouseFire = false;
     this.pointerLocked = false;
     this.missiles = [];
@@ -1067,6 +1075,8 @@ class Game {
     this.mouseDY = 0;
     this.bankTarget = 0;
     this.camQuat.copy(p.group.quaternion);
+    this.camYaw = 0;
+    this.camPitch = 0;
     this.mouseFire = false;
     p.speed = 350; p.throttle = 0.5; p.health = 100;
     p.missiles = 6; p.missileRegen = 0; p.gunCd = 0;
@@ -1174,25 +1184,41 @@ class Game {
     const fwd = _vA.set(0, 0, 1).applyQuaternion(q);
     const right = _vB.set(-1, 0, 0).applyQuaternion(q);
 
-    // Besturing: relatieve muisdraai met begrensd draairente (realistisch) + toetsenbord
+    // Tiny Skies-stijl: de muis/toetsen draaien de VRIJE CAMERA; de jet stuurt daarna zelf
+    // (met physics en begrensde draaisnelheid) naar waar de camera kijkt
     const mdx = allowInput ? clamp(this.mouseDX, -400, 400) : 0;
     const mdy = allowInput ? clamp(this.mouseDY, -400, 400) : 0;
     this.mouseDX = 0;
     this.mouseDY = 0;
-    const stickX = allowInput ? ((k['ArrowRight'] ? 1 : 0) - (k['ArrowLeft'] ? 1 : 0)) : 0;
-    const stickY = allowInput ? ((k['ArrowDown'] ? 1 : 0) - (k['ArrowUp'] ? 1 : 0)) : 0;
-    const yawKey = allowInput ? ((k['KeyD'] ? 1 : 0) - (k['KeyA'] ? 1 : 0)) : 0;
+    if (allowInput) {
+      this.camYaw = wrapAngle(this.camYaw - mdx * MOUSE_SENS);
+      this.camPitch = wrapAngle(this.camPitch + mdy * MOUSE_SENS);
+      if (k['ArrowUp']) this.camPitch = wrapAngle(this.camPitch - PITCH_RATE * dt);
+      if (k['ArrowDown']) this.camPitch = wrapAngle(this.camPitch + PITCH_RATE * dt);
+      if (k['ArrowLeft']) this.camYaw = wrapAngle(this.camYaw + PITCH_RATE * 0.7 * dt);
+      if (k['ArrowRight']) this.camYaw = wrapAngle(this.camYaw - PITCH_RATE * 0.7 * dt);
+      if (k['KeyA']) this.camYaw = wrapAngle(this.camYaw + YAW_RATE * dt);
+      if (k['KeyD']) this.camYaw = wrapAngle(this.camYaw - YAW_RATE * dt);
+    }
 
     // Roeirecht neemt af bij lage snelheid (stall)
     const authority = clamp((speed - 60) / STALL_SPEED, 0.15, 1);
 
-    const pitchDelta = (mdy * MOUSE_SENS + stickY * PITCH_RATE * dt) * authority;
-    const yawDelta = (-mdx * MOUSE_SENS - yawKey * YAW_RATE * dt) * authority;
+    // Kijkrichting in jet-lokale ruimte: de jet boort naar de camera-richting
+    const viewQ = _qi.setFromEuler(_euler.set(this.camPitch, this.camYaw, 0, 'YXZ'));
+    const viewDir = _vC.set(0, 0, 1).applyQuaternion(viewQ);
+    const localDir = _vD.copy(viewDir).applyQuaternion(_q.copy(q).invert());
+    const yawErr = Math.atan2(localDir.x, localDir.z);
+    const pitchErr = Math.atan2(-localDir.y, localDir.z);
+
+    // De jet volgt met beperkte, versnellingsarme draaisnelheid (realistische physics)
+    const pitchDelta = clamp(pitchErr * 5, -PITCH_RATE, PITCH_RATE) * dt * authority;
+    const yawDelta = clamp(yawErr * 5, -YAW_RATE, YAW_RATE) * dt * authority;
 
     // Automatisch bijrollen in de bocht; zelfrechtend zonder input, max. bankhoek
     const bank = Math.asin(clamp(-right.y, -1, 1));
     const yawRate = yawDelta / Math.max(dt, 1e-4);
-    const wantedBank = clamp(-yawRate * AUTO_BANK + stickX * MAX_BANK, -MAX_BANK, MAX_BANK);
+    const wantedBank = clamp(-yawRate * AUTO_BANK, -MAX_BANK, MAX_BANK);
     this.bankTarget += (wantedBank - this.bankTarget) * Math.min(1, dt * 6);
     const rollRate = clamp((this.bankTarget - bank) * 3.5, -ROLL_RATE, ROLL_RATE) * authority;
 
@@ -1381,10 +1407,9 @@ class Game {
   /* ---------------- camera ---------------- */
   updateCamera(dt) {
     const p = this.player;
-    const q = p.group.quaternion;
-    // Tiny Skies-stijl: de camera zit star achter de jet — 1-op-1 meedraaien (ook rollen),
-    // nul naijlen, geen lerp die kan doorschieten of omslaan
-    this.camQuat.copy(q);
+    // Tiny Skies-stijl: de camera hangt aan de VRIJE kijkrichting (muis draait camera);
+    // de jet vliegt daarna zelf naar waar de camera kijkt
+    this.camQuat.setFromEuler(_euler.set(this.camPitch, this.camYaw, 0, 'YXZ'));
     this.camera.position.copy(_vA.set(0, 30, -130).applyQuaternion(this.camQuat).add(p.group.position));
     if (this.shake > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 22;

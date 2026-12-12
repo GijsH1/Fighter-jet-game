@@ -22,7 +22,7 @@ python -m http.server 8000
 
 | Toets | Actie |
 |---|---|
-| Muis | Draaien door de muis te bewegen — de cursor blijft midden (Tiny Skies-stijl); klik om te vergrendelen |
+| Muis | Vrije camera draaien — de cursor blijft midden; de jet stuurt daarna zelf (met physics) naar waar je kijkt (Tiny Skies-stijl); klik om te vergrendelen |
 | Linkermuisknop / Spatie | Bordenkanon |
 | Rechtermuisknop / F | Raket (na LOCK-ON) |
 | ↑ / ↓ | Pitch (klimmen / duiken) |
@@ -53,9 +53,11 @@ python -m http.server 8000
   vlieg je strak waar je heen kijkt, bij lage snelheid zakt en "mush" de jet.
 - **Stall**: onder ~170 km/u neemt de roeirecht af en valt de neus naar de
   valrichting, met STALL-waarschuwing.
-- **Relatieve muisbesturing**: muisbeweging = draaiing, de cursor blijft altijd midden;
-  stop je met bewegen dan stopt de bocht direct. De jet rollt automatisch mee in de
-  bocht en recht zichzelf uit (max. ~66° bank) — geen doveralslag.
+- **Vrije-camera besturing (Tiny Skies-stijl)**: de muis draait de camera vrij rond
+  (yaw én pitch, volledige loops mogelijk); de jet stuurt daarna zelf, met begrensde
+  en snelheidsafhankelijke draaisnelheid, naar waar de camera kijkt. Kijk je ver van
+  de jet weg, dan zie je hem zichtbaar achteraan sturen. De jet rollt automatisch
+  mee in de bocht en recht zichzelf uit (max. ~66° bank).
 
 ## Techniek
 
