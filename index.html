@@ -64,15 +64,7 @@
     font-size: 11px; font-family: "Consolas", monospace; color: #ff3b3b; font-weight: bold;
   }
 
-  #aimCursor {
-    position: absolute; width: 16px; height: 16px; border: 2px solid var(--hud-amber);
-    border-radius: 50%; display: none; transform: translate(-50%, -50%);
-    box-shadow: 0 0 8px rgba(255, 207, 107, 0.8); pointer-events: none;
-  }
-  #aimCursor::after {
-    content: ""; position: absolute; top: 50%; left: 50%; width: 2px; height: 2px;
-    background: var(--hud-amber); transform: translate(-50%, -50%);
-  }
+
 
   #message {
     position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
@@ -159,7 +151,6 @@
     <div><span class="big" id="altVal">0</span> m</div>
   </div>
   <div id="crosshair"></div>
-  <div id="aimCursor"></div>
   <div id="lockBox"></div>
   <div id="message"></div>
   <div id="warning"></div>
@@ -179,7 +170,7 @@
     <div class="key">← / →</div><div class="action">Rollen</div>
     <div class="key">A / D</div><div class="action">Roer (gieren)</div>
     <div class="key">W / S</div><div class="action">Gashendel</div>
-    <div class="key">Muis</div><div class="action">Sturen waar je kijkt (klik om te vergrendelen)</div>
+    <div class="key">Muis</div><div class="action">Draaien door muis te bewegen — cursor blijft midden (klik om te vergrendelen)</div>
     <div class="key">Spatie / LMB</div><div class="action">Bordenkanon</div>
     <div class="key">F / RMB</div><div class="action">Raket (na LOCK-ON)</div>
     <div class="key">P / Esc</div><div class="action">Pauze</div>
@@ -227,9 +218,8 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const PITCH_RATE = 1.35;
 const ROLL_RATE = 2.4;
 const YAW_RATE = 0.55;
-const AUTO_YAW = 1.15;
-const MOUSE_SENS = 0.0022;
-const AIM_CURSOR_RANGE = 0.28;
+const MOUSE_SENS = 0.003;
+const AUTO_BANK = 0.45;
 const GRAVITY = 14;
 const THRUST_ACCEL = 55;
 const DRAG_COEFF = 55 / (780 * 780);
@@ -752,7 +742,6 @@ class HUD {
     this.speedVal = document.getElementById('speedVal');
     this.altVal = document.getElementById('altVal');
     this.lockBox = document.getElementById('lockBox');
-    this.aimCursor = document.getElementById('aimCursor');
     this.message = document.getElementById('message');
     this.warning = document.getElementById('warning');
     this.vignette = document.getElementById('damageVignette');
@@ -838,16 +827,6 @@ class HUD {
     ctx.fill();
     ctx.restore();
   }
-  updateAimCursor(game) {
-    if (!game.pointerLocked || game.mode !== 'play') {
-      this.aimCursor.style.display = 'none';
-      return;
-    }
-    const maxPx = Math.min(window.innerWidth, window.innerHeight) * AIM_CURSOR_RANGE;
-    this.aimCursor.style.display = 'block';
-    this.aimCursor.style.left = (window.innerWidth / 2 + game.aimX * maxPx) + 'px';
-    this.aimCursor.style.top = (window.innerHeight / 2 + game.aimY * maxPx) + 'px';
-  }
   drawLock(game) {
     if (!game.lockTarget || game.lockTarget.hp <= 0 || !this.root.classList.contains('active')) {
       this.lockBox.style.display = 'none';
@@ -893,8 +872,9 @@ class Game {
     this.scene.add(this.player.group);
 
     this.playerVel = new THREE.Vector3(0, 0, 350);
-    this.aimX = 0;
-    this.aimY = 0;
+    this.mouseDX = 0;
+    this.mouseDY = 0;
+    this.bankTarget = 0;
     this.mouseFire = false;
     this.pointerLocked = false;
     this.missiles = [];
@@ -947,8 +927,8 @@ class Game {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('mousemove', (e) => {
       if (!this.pointerLocked || this.mode !== 'play') return;
-      this.aimX = clamp(this.aimX + e.movementX * MOUSE_SENS, -1, 1);
-      this.aimY = clamp(this.aimY + e.movementY * MOUSE_SENS, -1, 1);
+      this.mouseDX += e.movementX;
+      this.mouseDY += e.movementY;
     });
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === canvas;
@@ -994,8 +974,9 @@ class Game {
     p.group.quaternion.identity();
     p.group.visible = true;
     this.playerVel.set(0, 0, 350);
-    this.aimX = 0;
-    this.aimY = 0;
+    this.mouseDX = 0;
+    this.mouseDY = 0;
+    this.bankTarget = 0;
     this.mouseFire = false;
     p.speed = 350; p.throttle = 0.5; p.health = 100;
     p.missiles = 6; p.missileRegen = 0; p.gunCd = 0;
@@ -1103,20 +1084,31 @@ class Game {
     const fwd = _vA.set(0, 0, 1).applyQuaternion(q);
     const right = _vB.set(-1, 0, 0).applyQuaternion(q);
 
-    // Besturing: muis-aim (stick-model) + toetsenbord
-    const stickX = allowInput ? clamp(this.aimX + (k['ArrowRight'] ? 1 : 0) - (k['ArrowLeft'] ? 1 : 0), -1, 1) : 0;
-    const stickY = allowInput ? clamp(this.aimY + (k['ArrowDown'] ? 1 : 0) - (k['ArrowUp'] ? 1 : 0), -1, 1) : 0;
+    // Besturing: relatieve muisdraai (cursor blijft midden) + toetsenbord
+    const mdx = allowInput ? clamp(this.mouseDX, -300, 300) : 0;
+    const mdy = allowInput ? clamp(this.mouseDY, -300, 300) : 0;
+    this.mouseDX = 0;
+    this.mouseDY = 0;
+    const stickX = allowInput ? ((k['ArrowRight'] ? 1 : 0) - (k['ArrowLeft'] ? 1 : 0)) : 0;
+    const stickY = allowInput ? ((k['ArrowDown'] ? 1 : 0) - (k['ArrowUp'] ? 1 : 0)) : 0;
     const yawKey = allowInput ? ((k['KeyD'] ? 1 : 0) - (k['KeyA'] ? 1 : 0)) : 0;
 
     // Roeirecht neemt af bij lage snelheid (stall)
     const authority = clamp((speed - 60) / STALL_SPEED, 0.15, 1);
 
-    // Rollen naar een maximale bankhoek (voorkomt doveralslag; stick midden = zelfrechtend)
+    const pitchDelta = (mdy * MOUSE_SENS + stickY * PITCH_RATE * dt) * authority;
+    const yawDelta = (-mdx * MOUSE_SENS - yawKey * YAW_RATE * dt) * authority;
+
+    // Automatisch bijrollen in de bocht; zelfrechtend zonder input, max. bankhoek
     const bank = Math.asin(clamp(-right.y, -1, 1));
-    const rollRate = clamp((stickX * MAX_BANK - bank) * 3.5, -ROLL_RATE, ROLL_RATE) * authority;
-    _q.setFromAxisAngle(X_AXIS, stickY * PITCH_RATE * authority * dt); q.multiply(_q);
+    const yawRate = yawDelta / Math.max(dt, 1e-4);
+    const wantedBank = clamp(-yawRate * AUTO_BANK + stickX * MAX_BANK, -MAX_BANK, MAX_BANK);
+    this.bankTarget += (wantedBank - this.bankTarget) * Math.min(1, dt * 6);
+    const rollRate = clamp((this.bankTarget - bank) * 3.5, -ROLL_RATE, ROLL_RATE) * authority;
+
+    _q.setFromAxisAngle(X_AXIS, pitchDelta); q.multiply(_q);
     _q.setFromAxisAngle(Z_AXIS, rollRate * dt); q.multiply(_q);
-    _q.setFromAxisAngle(Y_AXIS, (-yawKey * YAW_RATE + right.y * AUTO_YAW) * authority * dt); q.multiply(_q);
+    _q.setFromAxisAngle(Y_AXIS, yawDelta); q.multiply(_q);
     q.normalize();
 
     // Krachten: stuwkracht + luchtweerstand + zwaartekracht
@@ -1361,7 +1353,6 @@ class Game {
         this.hud.setLowHealth(p.health < 30);
         this.hud.drawRadar(p, this.enemies.enemies, this.ring);
         this.hud.drawLock(this);
-        this.hud.updateAimCursor(this);
         this.audio.setEngine(p.throttle, true);
       }
       this.updateCamera(dt);

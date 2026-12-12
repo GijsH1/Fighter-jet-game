@@ -22,7 +22,7 @@ python -m http.server 8000
 
 | Toets | Actie |
 |---|---|
-| Muis | Sturen waar je kijkt — klik in het spel om de muis te vergrendelen |
+| Muis | Draaien door de muis te bewegen — de cursor blijft midden (Tiny Skies-stijl); klik om te vergrendelen |
 | Linkermuisknop / Spatie | Bordenkanon |
 | Rechtermuisknop / F | Raket (na LOCK-ON) |
 | ↑ / ↓ | Pitch (klimmen / duiken) |
@@ -50,8 +50,9 @@ python -m http.server 8000
   vlieg je strak waar je heen kijkt, bij lage snelheid zakt en "mush" de jet.
 - **Stall**: onder ~170 km/u neemt de roeirecht af en valt de neus naar de
   valrichting, met STALL-waarschuwing.
-- **Bank-limited rollen**: rollen stopt bij een maximale rollhoek (~66°) en het
-  vliegtuig rechts zichzelf uit wanneer je de stick midden houdt — geen doveralslag.
+- **Relatieve mussturing**: muisbeweging = draaiing, de cursor blijft altijd midden;
+  stop je met bewegen dan stopt de bocht. De jet rollt automatisch mee in de bocht
+  en recht zichzelf uit (max. ~66° bank) — geen doveralslag.
 
 ## Techniek
 
