@@ -22,13 +22,14 @@ python -m http.server 8000
 
 | Toets | Actie |
 |---|---|
+| Muis | Sturen waar je kijkt — klik in het spel om de muis te vergrendelen |
+| Linkermuisknop / Spatie | Bordenkanon |
+| Rechtermuisknop / F | Raket (na LOCK-ON) |
 | ↑ / ↓ | Pitch (klimmen / duiken) |
 | ← / → | Rollen |
 | A / D | Roer (gieren) |
 | W / S | Gashendel |
-| Spatie | Bordenkanon |
-| F | Raket (na LOCK-ON) |
-| P / Esc | Pauze |
+| P / Esc | Pauze (muis ontgrendelen pauzeert automatisch) |
 | M | Geluid aan/uit |
 
 ## Gameplay
@@ -39,6 +40,18 @@ python -m http.server 8000
 - **Terrein**: bergen, zee en wolken — vlieg te laag en je stort neer. Boven de
   6000 m is het plafond.
 - **Escalatie**: hoe langer je vliegt, hoe meer vijanden er spawnen.
+
+## Physics
+
+- **Krachtenmodel**: stuwkracht langs de neus, snelheidsafhankelijke luchtweerstand
+  (+ stationaire sleep), zwaartekracht en lift langs de vliegtuigas — klimmen kost
+  snelheid, duiken levert snelheid op.
+- **Vlieg-inertie**: de snelheidsvector richt zich naar de neus; bij hoge snelheid
+  vlieg je strak waar je heen kijkt, bij lage snelheid zakt en "mush" de jet.
+- **Stall**: onder ~170 km/u neemt de roeirecht af en valt de neus naar de
+  valrichting, met STALL-waarschuwing.
+- **Bank-limited rollen**: rollen stopt bij een maximale rollhoek (~66°) en het
+  vliegtuig rechts zichzelf uit wanneer je de stick midden houdt — geen doveralslag.
 
 ## Techniek
 

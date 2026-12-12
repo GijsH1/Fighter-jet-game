@@ -64,6 +64,16 @@
     font-size: 11px; font-family: "Consolas", monospace; color: #ff3b3b; font-weight: bold;
   }
 
+  #aimCursor {
+    position: absolute; width: 16px; height: 16px; border: 2px solid var(--hud-amber);
+    border-radius: 50%; display: none; transform: translate(-50%, -50%);
+    box-shadow: 0 0 8px rgba(255, 207, 107, 0.8); pointer-events: none;
+  }
+  #aimCursor::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: 2px; height: 2px;
+    background: var(--hud-amber); transform: translate(-50%, -50%);
+  }
+
   #message {
     position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
     font-family: "Consolas", monospace; font-size: 26px; font-weight: bold; letter-spacing: 2px;
@@ -149,6 +159,7 @@
     <div><span class="big" id="altVal">0</span> m</div>
   </div>
   <div id="crosshair"></div>
+  <div id="aimCursor"></div>
   <div id="lockBox"></div>
   <div id="message"></div>
   <div id="warning"></div>
@@ -168,8 +179,9 @@
     <div class="key">← / →</div><div class="action">Rollen</div>
     <div class="key">A / D</div><div class="action">Roer (gieren)</div>
     <div class="key">W / S</div><div class="action">Gashendel</div>
-    <div class="key">Spatie</div><div class="action">Bordenkanon</div>
-    <div class="key">F</div><div class="action">Raket (na LOCK-ON)</div>
+    <div class="key">Muis</div><div class="action">Sturen waar je kijkt (klik om te vergrendelen)</div>
+    <div class="key">Spatie / LMB</div><div class="action">Bordenkanon</div>
+    <div class="key">F / RMB</div><div class="action">Raket (na LOCK-ON)</div>
     <div class="key">P / Esc</div><div class="action">Pauze</div>
     <div class="key">M</div><div class="action">Geluid aan/uit</div>
   </div>
@@ -191,7 +203,7 @@
 <!-- ============ Pauze ============ -->
 <div id="pauseScreen" class="screen hidden">
   <h1>GEPAUZEERD</h1>
-  <div class="tagline">druk op P of Esc om verder te vliegen</div>
+  <div class="tagline">klik of druk op P om verder te vliegen</div>
 </div>
 
 <script type="importmap">
@@ -212,18 +224,25 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
-const MIN_SPEED = 150;
-const MAX_SPEED = 700;
 const PITCH_RATE = 1.35;
 const ROLL_RATE = 2.4;
 const YAW_RATE = 0.55;
 const AUTO_YAW = 1.15;
+const MOUSE_SENS = 0.0022;
+const AIM_CURSOR_RANGE = 0.28;
+const GRAVITY = 14;
+const THRUST_ACCEL = 55;
+const DRAG_COEFF = 55 / (780 * 780);
+const IDLE_DRAG = 8;
+const STALL_SPEED = 170;
+const MAX_BANK = 1.15;
 const WORLD_RADIUS = 60000;
 const PLAYER_COLORS = { body: 0x6b7d8c, accent: 0x39485a };
 const ENEMY_COLORS  = { body: 0x9c4444, accent: 0x5c2a2a };
 
 const _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vC = new THREE.Vector3(),
-      _vD = new THREE.Vector3(), _vE = new THREE.Vector3();
+      _vD = new THREE.Vector3(), _vE = new THREE.Vector3(),
+      _vF = new THREE.Vector3(), _vG = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const _m4 = new THREE.Matrix4();
 const clamp = THREE.MathUtils.clamp;
@@ -691,18 +710,18 @@ class EnemyManager {
       e.fireCd -= dt;
       if (dist < 3000 && fwd.dot(toPlayerDir) > 0.92 && e.fireCd <= 0) {
         e.burst = 3;
-        e.fireCd = 2.5 + Math.random() * 2.5;
+        e.fireCd = 3.5 + Math.random() * 3;
       }
       if (e.burst > 0) {
         e.burstCd -= dt;
         if (e.burstCd <= 0) {
           e.burst--;
           e.burstCd = 0.13;
-          const aim = _vD.copy(ppos).addScaledVector(game.playerVel, dist / 1100);
-          aim.x += (Math.random() - 0.5) * 90;
-          aim.y += (Math.random() - 0.5) * 90;
-          aim.z += (Math.random() - 0.5) * 90;
-          const muzzle = _vD.copy(fwd).multiplyScalar(16).add(epos);
+          const aim = _vF.copy(ppos).addScaledVector(game.playerVel, dist / 1100);
+          aim.x += (Math.random() - 0.5) * 160;
+          aim.y += (Math.random() - 0.5) * 160;
+          aim.z += (Math.random() - 0.5) * 160;
+          const muzzle = _vG.copy(fwd).multiplyScalar(16).add(epos);
           const vel = aim.sub(muzzle).normalize().multiplyScalar(1100);
           game.effects.spawnBullet(muzzle, vel, 'enemy', 6);
         }
@@ -733,6 +752,7 @@ class HUD {
     this.speedVal = document.getElementById('speedVal');
     this.altVal = document.getElementById('altVal');
     this.lockBox = document.getElementById('lockBox');
+    this.aimCursor = document.getElementById('aimCursor');
     this.message = document.getElementById('message');
     this.warning = document.getElementById('warning');
     this.vignette = document.getElementById('damageVignette');
@@ -818,6 +838,16 @@ class HUD {
     ctx.fill();
     ctx.restore();
   }
+  updateAimCursor(game) {
+    if (!game.pointerLocked || game.mode !== 'play') {
+      this.aimCursor.style.display = 'none';
+      return;
+    }
+    const maxPx = Math.min(window.innerWidth, window.innerHeight) * AIM_CURSOR_RANGE;
+    this.aimCursor.style.display = 'block';
+    this.aimCursor.style.left = (window.innerWidth / 2 + game.aimX * maxPx) + 'px';
+    this.aimCursor.style.top = (window.innerHeight / 2 + game.aimY * maxPx) + 'px';
+  }
   drawLock(game) {
     if (!game.lockTarget || game.lockTarget.hp <= 0 || !this.root.classList.contains('active')) {
       this.lockBox.style.display = 'none';
@@ -862,7 +892,11 @@ class Game {
     };
     this.scene.add(this.player.group);
 
-    this.playerVel = new THREE.Vector3();
+    this.playerVel = new THREE.Vector3(0, 0, 350);
+    this.aimX = 0;
+    this.aimY = 0;
+    this.mouseFire = false;
+    this.pointerLocked = false;
     this.missiles = [];
     this.ring = null;
     this.ringPrevD = null;
@@ -881,6 +915,7 @@ class Game {
 
     this.clock = new THREE.Clock();
     this.bindUI();
+    this.bindMouse();
     this.placeNextRing();
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -895,6 +930,59 @@ class Game {
     document.getElementById('restartBtn').addEventListener('click', () => this.startGame());
   }
 
+  /* ---------------- muisbesturing (pointer lock) ---------------- */
+  bindMouse() {
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('click', () => {
+      if (this.mode === 'play' && !this.pointerLocked) this.requestLock();
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (this.mode !== 'play' || !this.pointerLocked) return;
+      if (e.button === 0) this.mouseFire = true;
+      if (e.button === 2) this.fireMissile();
+    });
+    canvas.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouseFire = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mousemove', (e) => {
+      if (!this.pointerLocked || this.mode !== 'play') return;
+      this.aimX = clamp(this.aimX + e.movementX * MOUSE_SENS, -1, 1);
+      this.aimY = clamp(this.aimY + e.movementY * MOUSE_SENS, -1, 1);
+    });
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === canvas;
+      if (!this.pointerLocked && this.mode === 'play') this.togglePause();
+    });
+    document.getElementById('pauseScreen').addEventListener('click', () => {
+      if (this.mode === 'pause') this.togglePause();
+    });
+  }
+
+  requestLock() {
+    const canvas = this.renderer.domElement;
+    if (canvas.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock();
+        if (res && res.catch) res.catch(() => {});
+      } catch (err) { /* pointer lock niet beschikbaar; toetsenbord werkt nog */ }
+    }
+  }
+
+  togglePause() {
+    if (this.mode === 'play') {
+      this.mode = 'pause';
+      document.getElementById('pauseScreen').classList.remove('hidden');
+      this.audio.setEngine(0, false);
+      this.mouseFire = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+    } else if (this.mode === 'pause') {
+      this.mode = 'play';
+      document.getElementById('pauseScreen').classList.add('hidden');
+      this.requestLock();
+    }
+  }
+
   startGame() {
     this.audio.init();
     this.effects.clear();
@@ -905,6 +993,10 @@ class Game {
     p.group.position.set(0, 600, 0);
     p.group.quaternion.identity();
     p.group.visible = true;
+    this.playerVel.set(0, 0, 350);
+    this.aimX = 0;
+    this.aimY = 0;
+    this.mouseFire = false;
     p.speed = 350; p.throttle = 0.5; p.health = 100;
     p.missiles = 6; p.missileRegen = 0; p.gunCd = 0;
     this.score = 0; this.kills = 0; this.ringsPassed = 0;
@@ -917,11 +1009,14 @@ class Game {
     document.getElementById('pauseScreen').classList.add('hidden');
     this.hud.show();
     this.mode = 'play';
+    this.requestLock();
   }
 
   gameOver(title) {
     this.mode = 'over';
     this.audio.setEngine(0, false);
+    this.mouseFire = false;
+    if (document.pointerLockElement) document.exitPointerLock();
     this.effects.spawnExplosion(this.player.group.position, 2.2);
     this.audio.explosion();
     this.player.group.visible = false;
@@ -992,41 +1087,78 @@ class Game {
     if (rel.length() > 15000) this.placeNextRing();
   }
 
-  /* ---------------- speler ---------------- */
+  /* ---------------- speler (physics + muisbesturing) ---------------- */
   updatePlayer(dt, allowInput) {
     const p = this.player;
     const q = p.group.quaternion;
     const k = this.input.keys;
+    const vel = this.playerVel;
+    let speed = vel.length();
 
     if (allowInput) {
       if (k['KeyW']) p.throttle = Math.min(1, p.throttle + dt * 0.6);
       if (k['KeyS']) p.throttle = Math.max(0, p.throttle - dt * 0.6);
     }
-    const targetSpeed = MIN_SPEED + (MAX_SPEED - MIN_SPEED) * p.throttle;
-    p.speed += (targetSpeed - p.speed) * Math.min(1, dt * 0.7);
 
     const fwd = _vA.set(0, 0, 1).applyQuaternion(q);
-    p.speed = clamp(p.speed - fwd.y * 160 * dt, 120, 850);
-
-    const pitchIn = allowInput ? ((k['ArrowUp'] ? 1 : 0) - (k['ArrowDown'] ? 1 : 0)) : 0;
-    const rollIn = allowInput ? ((k['ArrowRight'] ? 1 : 0) - (k['ArrowLeft'] ? 1 : 0)) : 0;
-    const yawIn = allowInput ? ((k['KeyD'] ? 1 : 0) - (k['KeyA'] ? 1 : 0)) : 0;
     const right = _vB.set(-1, 0, 0).applyQuaternion(q);
-    const autoYaw = allowInput ? right.y * AUTO_YAW : 0;
 
-    _q.setFromAxisAngle(X_AXIS, -pitchIn * PITCH_RATE * dt); q.multiply(_q);
-    _q.setFromAxisAngle(Z_AXIS, rollIn * ROLL_RATE * dt); q.multiply(_q);
-    _q.setFromAxisAngle(Y_AXIS, (-yawIn * YAW_RATE + autoYaw) * dt); q.multiply(_q);
+    // Besturing: muis-aim (stick-model) + toetsenbord
+    const stickX = allowInput ? clamp(this.aimX + (k['ArrowRight'] ? 1 : 0) - (k['ArrowLeft'] ? 1 : 0), -1, 1) : 0;
+    const stickY = allowInput ? clamp(this.aimY + (k['ArrowDown'] ? 1 : 0) - (k['ArrowUp'] ? 1 : 0), -1, 1) : 0;
+    const yawKey = allowInput ? ((k['KeyD'] ? 1 : 0) - (k['KeyA'] ? 1 : 0)) : 0;
+
+    // Roeirecht neemt af bij lage snelheid (stall)
+    const authority = clamp((speed - 60) / STALL_SPEED, 0.15, 1);
+
+    // Rollen naar een maximale bankhoek (voorkomt doveralslag; stick midden = zelfrechtend)
+    const bank = Math.asin(clamp(-right.y, -1, 1));
+    const rollRate = clamp((stickX * MAX_BANK - bank) * 3.5, -ROLL_RATE, ROLL_RATE) * authority;
+    _q.setFromAxisAngle(X_AXIS, stickY * PITCH_RATE * authority * dt); q.multiply(_q);
+    _q.setFromAxisAngle(Z_AXIS, rollRate * dt); q.multiply(_q);
+    _q.setFromAxisAngle(Y_AXIS, (-yawKey * YAW_RATE + right.y * AUTO_YAW) * authority * dt); q.multiply(_q);
     q.normalize();
 
+    // Krachten: stuwkracht + luchtweerstand + zwaartekracht
     fwd.set(0, 0, 1).applyQuaternion(q);
-    p.group.position.addScaledVector(fwd, p.speed * dt);
-    this.playerVel.copy(fwd).multiplyScalar(p.speed);
+    const accel = _vC.copy(fwd).multiplyScalar(p.throttle * THRUST_ACCEL);
+    if (speed > 0.01) accel.addScaledVector(vel, -DRAG_COEFF * speed);
+    if (speed > 0.01) accel.addScaledVector(vel, -IDLE_DRAG / speed);
+    accel.y -= GRAVITY;
+    // Lift langs vliegtuig-omhoog, evenredig met snelheid (compenseert zwaartekracht bij hoge snelheid)
+    const upVec = _vF.set(0, 1, 0).applyQuaternion(q);
+    accel.addScaledVector(upVec, GRAVITY * clamp(speed / 300, 0, 1));
+    vel.addScaledVector(accel, dt);
+
+    // Lift: de snelheidsvector richt zich naar de neus (sterker bij hogere snelheid)
+    speed = vel.length();
+    if (speed > 1) {
+      const velDir = _vD.copy(vel).normalize();
+      _q.setFromUnitVectors(velDir, fwd);
+      _qi.identity().slerp(_q, Math.min(1, clamp(speed / 300, 0.1, 1.2) * 4 * dt));
+      velDir.applyQuaternion(_qi).normalize();
+      vel.copy(velDir).multiplyScalar(speed);
+    }
+    if (speed > 900) vel.multiplyScalar(900 / speed);
+
+    // Stall: bij te lage snelheid valt de neus naar de valrichting
+    if (speed < STALL_SPEED) {
+      const stallK = 1 - speed / STALL_SPEED;
+      const fallDir = _vD.copy(vel);
+      if (fallDir.lengthSq() < 1) fallDir.set(0, -1, 0);
+      fallDir.normalize();
+      _q.setFromUnitVectors(_vE.set(0, 0, 1).applyQuaternion(q), fallDir);
+      _qi.identity().slerp(_q, Math.min(1, stallK * 1.5 * dt));
+      q.premultiply(_qi).normalize();
+    }
+
+    p.speed = vel.length();
+    p.group.position.addScaledVector(vel, dt);
 
     const glow = p.group.getObjectByName('glow');
     if (glow) glow.scale.setScalar((0.6 + p.throttle * 0.9) * (0.9 + Math.random() * 0.2));
 
-    if (allowInput && k['Space']) this.fireGuns(dt);
+    if (allowInput && (k['Space'] || this.mouseFire)) this.fireGuns(dt);
     else p.gunCd = Math.max(0, p.gunCd - dt);
   }
 
@@ -1150,13 +1282,14 @@ class Game {
     }
   }
 
-  updateBoundsAndGround() {
+  updateBoundsAndGround(dt) {
     const p = this.player.group.position;
     const ground = groundLevel(p.x, p.z);
     if (p.y < ground + 8) { this.gameOver('NEERGESTORT'); return; }
     if (p.y < ground + 140) this.hud.setWarning('TE LAAG — TREK OP!');
+    else if (this.player.speed < STALL_SPEED) this.hud.setWarning('STALL — SNELHEID TE LAAG!');
     else if (Math.hypot(p.x, p.z) > WORLD_RADIUS * 0.65) {
-      this.outOfBoundsTimer += 1 / 60;
+      this.outOfBoundsTimer += dt;
       this.hud.setWarning('GEVECHTSGEBIED VERLATEN — KEER OM!');
       if (this.outOfBoundsTimer > 6) this.damagePlayer(6);
     } else this.hud.setWarning(null);
@@ -1201,16 +1334,12 @@ class Game {
 
     if (this.mode === 'play') {
       this.elapsed += dt;
-      if (input.justPressed('KeyP') || input.justPressed('Escape')) {
-        this.mode = 'pause';
-        document.getElementById('pauseScreen').classList.remove('hidden');
-        this.audio.setEngine(0, false);
-      }
+      if (input.justPressed('KeyP') || (input.justPressed('Escape') && !this.pointerLocked)) this.togglePause();
       if (input.justPressed('KeyM')) this.audio.toggleMute();
       if (input.justPressed('KeyF')) this.fireMissile();
 
       this.updatePlayer(dt, true);
-      this.updateBoundsAndGround();
+      this.updateBoundsAndGround(dt);
       if (this.mode === 'play') {
         this.enemies.update(dt, this);
         this.updateLock(dt);
@@ -1232,6 +1361,7 @@ class Game {
         this.hud.setLowHealth(p.health < 30);
         this.hud.drawRadar(p, this.enemies.enemies, this.ring);
         this.hud.drawLock(this);
+        this.hud.updateAimCursor(this);
         this.audio.setEngine(p.throttle, true);
       }
       this.updateCamera(dt);
@@ -1241,10 +1371,7 @@ class Game {
       this.updateMenuCamera(dt);
       if (input.justPressed('KeyM')) this.audio.toggleMute();
     } else if (this.mode === 'pause') {
-      if (input.justPressed('KeyP') || input.justPressed('Escape')) {
-        this.mode = 'play';
-        document.getElementById('pauseScreen').classList.add('hidden');
-      }
+      if (input.justPressed('KeyP') || input.justPressed('Escape')) this.togglePause();
     } else if (this.mode === 'over') {
       this.updateCamera(dt);
     }
@@ -1255,7 +1382,7 @@ class Game {
   }
 }
 
-new Game();
+window.game = new Game();
 </script>
 </body>
 </html>
