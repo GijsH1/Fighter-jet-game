@@ -963,6 +963,7 @@ class Game {
     this.mouseDX = 0;
     this.mouseDY = 0;
     this.bankTarget = 0;
+    this.camQuat = new THREE.Quaternion();
     this.mouseFire = false;
     this.pointerLocked = false;
     this.missiles = [];
@@ -1065,6 +1066,8 @@ class Game {
     this.mouseDX = 0;
     this.mouseDY = 0;
     this.bankTarget = 0;
+    this.camQuat.copy(p.group.quaternion);
+    this.camSnap = true;
     this.mouseFire = false;
     p.speed = 350; p.throttle = 0.5; p.health = 100;
     p.missiles = 6; p.missileRegen = 0; p.gunCd = 0;
@@ -1380,14 +1383,23 @@ class Game {
   updateCamera(dt) {
     const p = this.player;
     const q = p.group.quaternion;
-    const desired = _vA.set(0, 30, -130).applyQuaternion(q).add(p.group.position);
-    this.camera.position.lerp(desired, 1 - Math.exp(-dt * 5));
+    // Camera-orientatie volgt de jet via strakke gedempte slerp: nooit omslaan, minimaal achterblijven
+    this.camQuat.slerp(q, 1 - Math.exp(-dt * 14));
+    const desired = _vA.set(0, 30, -130).applyQuaternion(this.camQuat).add(p.group.position);
+    if (this.camSnap) {
+      this.camera.position.copy(desired);
+      this.camSnap = false;
+    } else {
+      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 14));
+    }
     if (this.shake > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 22;
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 22;
       this.shake = Math.max(0, this.shake - dt * 1.6);
     }
-    const look = _vB.set(0, 0, 1).applyQuaternion(q).multiplyScalar(400).add(p.group.position);
+    // Up-vector meenemen uit de camera-orientatie: geen flip bij steile klim/duik of loop
+    this.camera.up.set(0, 1, 0).applyQuaternion(this.camQuat);
+    const look = _vB.set(0, 0, 1).applyQuaternion(this.camQuat).multiplyScalar(400).add(p.group.position);
     this.camera.lookAt(look);
     const fov = 68 + (p.speed / 850) * 16;
     if (Math.abs(fov - this.camera.fov) > 0.1) {
