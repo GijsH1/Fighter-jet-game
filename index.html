@@ -230,13 +230,10 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
-const PITCH_RATE = 0.8;
-const ROLL_RATE = 1.6;
-const YAW_RATE = 0.35;
-const MOUSE_SENS = 0.0018;
-const MAX_YAW_RATE = 0.45;
-const MAX_PITCH_RATE = 0.8;
-const MAX_TURN_BUFFER = 1.2;
+const PITCH_RATE = 1.35;
+const ROLL_RATE = 2.4;
+const YAW_RATE = 0.55;
+const MOUSE_SENS = 0.003;
 const AUTO_BANK = 0.45;
 const GRAVITY = 14;
 const THRUST_ACCEL = 55;
@@ -965,8 +962,6 @@ class Game {
     this.playerVel = new THREE.Vector3(0, 0, 350);
     this.mouseDX = 0;
     this.mouseDY = 0;
-    this.pendingYaw = 0;
-    this.pendingPitch = 0;
     this.bankTarget = 0;
     this.mouseFire = false;
     this.pointerLocked = false;
@@ -1069,8 +1064,6 @@ class Game {
     this.playerVel.set(0, 0, 350);
     this.mouseDX = 0;
     this.mouseDY = 0;
-    this.pendingYaw = 0;
-    this.pendingPitch = 0;
     this.bankTarget = 0;
     this.mouseFire = false;
     p.speed = 350; p.throttle = 0.5; p.health = 100;
@@ -1191,16 +1184,8 @@ class Game {
     // Roeirecht neemt af bij lage snelheid (stall)
     const authority = clamp((speed - 60) / STALL_SPEED, 0.15, 1);
 
-    // Muisinput bufferen en maximaal met realistische draaisnelheid verbruiken
-    this.pendingYaw = clamp(this.pendingYaw - mdx * MOUSE_SENS, -MAX_TURN_BUFFER, MAX_TURN_BUFFER);
-    this.pendingPitch = clamp(this.pendingPitch + mdy * MOUSE_SENS, -MAX_TURN_BUFFER, MAX_TURN_BUFFER);
-    const yawStep = clamp(this.pendingYaw, -MAX_YAW_RATE * dt, MAX_YAW_RATE * dt);
-    const pitchStep = clamp(this.pendingPitch, -MAX_PITCH_RATE * dt, MAX_PITCH_RATE * dt);
-    this.pendingYaw -= yawStep;
-    this.pendingPitch -= pitchStep;
-
-    const pitchDelta = (pitchStep + stickY * PITCH_RATE * dt) * authority;
-    const yawDelta = (yawStep - yawKey * YAW_RATE * dt) * authority;
+    const pitchDelta = (mdy * MOUSE_SENS + stickY * PITCH_RATE * dt) * authority;
+    const yawDelta = (-mdx * MOUSE_SENS - yawKey * YAW_RATE * dt) * authority;
 
     // Automatisch bijrollen in de bocht; zelfrechtend zonder input, max. bankhoek
     const bank = Math.asin(clamp(-right.y, -1, 1));

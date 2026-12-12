@@ -22,7 +22,7 @@ python -m http.server 8000
 
 | Toets | Actie |
 |---|---|
-| Muis | Draaien door de muis te bewegen — de cursor blijft midden (Tiny Skies-stijl); klik om te vergrendelen. Invoer wordt begrensd op realistische bochtsnelheden |
+| Muis | Draaien door de muis te bewegen — de cursor blijft midden (Tiny Skies-stijl); klik om te vergrendelen |
 | Linkermuisknop / Spatie | Bordenkanon |
 | Rechtermuisknop / F | Raket (na LOCK-ON) |
 | ↑ / ↓ | Pitch (klimmen / duiken) |
@@ -54,10 +54,8 @@ python -m http.server 8000
 - **Stall**: onder ~170 km/u neemt de roeirecht af en valt de neus naar de
   valrichting, met STALL-waarschuwing.
 - **Relatieve muisbesturing**: muisbeweging = draaiing, de cursor blijft altijd midden;
-  stop je met bewegen dan stopt de bocht. Invoer wordt gebufferd en met een maximaal
-  toerental afgehandeld (~26°/s gieren, ~46°/s pitch), zodat bochten realistisch
-  aanvoelen in plaats van ogenblikkelijk. De jet rollt automatisch mee in de bocht
-  en recht zichzelf uit (max. ~66° bank) — geen doveralslag.
+  stop je met bewegen dan stopt de bocht direct. De jet rollt automatisch mee in de
+  bocht en recht zichzelf uit (max. ~66° bank) — geen doveralslag.
 
 ## Techniek
 
